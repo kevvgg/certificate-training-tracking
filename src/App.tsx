@@ -78,13 +78,18 @@ export default function App() {
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
     null
   );
+  const [isLoading, setIsLoading] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
   }, [isDark]);
 
-  const loadData = useCallback(async () => {
+ const loadData = useCallback(async () => {
+  setIsLoading(true);
+  setApiError(null);
+  try {
     const [empList, recList, logList] = await Promise.all([
       trackingService.listEmployees(),
       trackingService.listRecords(),
@@ -93,7 +98,14 @@ export default function App() {
     setEmployees(empList);
     setRecords(recList);
     setRenewalLogs(logList);
-  }, []);
+  } catch (err) {
+    setApiError(
+      err instanceof Error ? err.message : 'Gagal memuat data dari server.'
+    );
+  } finally {
+    setIsLoading(false);
+  }
+}, []);
 
   useEffect(() => {
     void loadData();
@@ -131,6 +143,7 @@ export default function App() {
   const departments = useMemo(() => {
     return Array.from(new Set(employees.map((e) => e.department))).sort();
   }, [employees]);
+  
 
   const counts = useMemo(() => {
     const acc = { total: 0, expired: 0, critical: 0, warning: 0, valid: 0 };
@@ -189,6 +202,7 @@ export default function App() {
 
   // Actions
   const openCreateRecord = () => {
+    if (isLoading) return;
     if (employees.length === 0) {
       alert('Tambahkan minimal 1 data karyawan terlebih dahulu.');
       setActiveTab('employees');
@@ -214,6 +228,7 @@ export default function App() {
   };
 
   const handleSaveRecord = async (payload: RecordFormPayload) => {
+  try {
     if (recordModalMode === 'renew' && selectedRecord) {
       await trackingService.renewRecord(selectedRecord.id, {
         certificateNumber: payload.certificateNumber,
@@ -229,21 +244,35 @@ export default function App() {
       await trackingService.saveRecord(payload);
     }
     await loadData();
-  };
+  } catch (err) {
+    alert(err instanceof Error ? err.message : 'Gagal menyimpan data.');
+    throw err;
+  }
+};
 
   const handleDeleteRecord = async (record: EnrichedRecord) => {
     const ok = window.confirm(
       `Hapus "${record.title}" milik ${record.employee.name}?`
     );
     if (!ok) return;
-    await trackingService.deleteRecord(record.id);
-    await loadData();
+
+    try {
+      await trackingService.deleteRecord(record.id);
+      await loadData();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menghapus data.');
+    }
   };
 
   const handleSaveEmployee = async (payload: EmployeeFormPayload) => {
+  try {
     await trackingService.saveEmployee(payload, selectedEmployee?.id);
     await loadData();
-  };
+  } catch (err) {
+    alert(err instanceof Error ? err.message : 'Gagal menyimpan karyawan.');
+    throw err;
+  }
+};
 
   const handleDeleteEmployee = async (emp: Employee) => {
     const totalDocs = recordCountByEmployee.get(emp.id) ?? 0;
@@ -251,17 +280,27 @@ export default function App() {
       `Hapus karyawan ${emp.name}? (${totalDocs} dokumen terkait juga akan dihapus)`
     );
     if (!ok) return;
-    await trackingService.deleteEmployee(emp.id);
-    await loadData();
+
+    try {
+      await trackingService.deleteEmployee(emp.id);
+      await loadData();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menghapus karyawan.');
+    }
   };
 
   const handleResetDemo = async () => {
     const ok = window.confirm(
-      'Reset seluruh data ke contoh awal? Perubahan lokal akan ditimpa.'
+      'Reset seluruh data ke contoh awal? Data saat ini di database akan ditimpa.'
     );
     if (!ok) return;
-    await trackingService.resetDemoData();
-    await loadData();
+
+    try {
+      await trackingService.resetDemoData();
+      await loadData();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal mereset data demo.');
+    }
   };
 
   return (
@@ -322,6 +361,24 @@ export default function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+        {apiError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+            <span>{apiError}</span>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        )}
+
+        {isLoading && (
+          <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            Memuat data dari Cloudflare D1...
+          </div>
+        )}
         <StatCards
           counts={counts}
           activeFilter={statusFilter}
