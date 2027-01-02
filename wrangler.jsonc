@@ -1,5 +1,5 @@
 {
-  "name": "certificate-training-tracking",
+  "name": "certificate-tracker",
   "main": "worker/index.ts",
   "compatibility_date": "2026-01-01",
   "assets": {

@@ -143,7 +143,6 @@ export default function App() {
   const departments = useMemo(() => {
     return Array.from(new Set(employees.map((e) => e.department))).sort();
   }, [employees]);
-  
 
   const counts = useMemo(() => {
     const acc = { total: 0, expired: 0, critical: 0, warning: 0, valid: 0 };
